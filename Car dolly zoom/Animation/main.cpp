@@ -121,7 +121,6 @@ void main() {
 GLuint compileShader(const char* vertexSource, const char* fragmentSource);
 glm::vec3 getBezierPoint(float t, const std::vector<glm::vec3>& controlPoints);
 glm::vec3 getBezierTangent(float t, const std::vector<glm::vec3>& controlPoints);
-void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 
 static std::vector<float> loadCarVertices(const std::string& modelPath) {
     const auto lastSeparator = modelPath.find_last_of("/\\");
@@ -208,7 +207,6 @@ int main(int argc, char** argv) {
     GLFWwindow* window = glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "Neon Velocity - OpenGL", NULL, NULL);
     if (window == NULL) { std::cerr << "Failed to create GLFW window" << std::endl; glfwTerminate(); return -1; }
     glfwMakeContextCurrent(window);
-    glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) { std::cerr << "Failed to initialize GLEW" << std::endl; return -1; }
 
@@ -295,16 +293,28 @@ int main(int argc, char** argv) {
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0); glEnableVertexAttribArray(0);
     glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float))); glEnableVertexAttribArray(1);
 
+    const double animationStart = glfwGetTime();
+    constexpr double loopDuration = 10.0;
+
     // Main Render Loop
     while (!glfwWindowShouldClose(window)) {
-        // Get animation progress
-        float animProgress = fmod(glfwGetTime(), 10.0f) / 10.0f;
+        int framebufferWidth, framebufferHeight;
+        glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+        if (framebufferWidth <= 0 || framebufferHeight <= 0) {
+            glfwWaitEvents();
+            continue;
+        }
+        glViewport(0, 0, framebufferWidth, framebufferHeight);
+
+        const float aspect = static_cast<float>(framebufferWidth) / framebufferHeight;
+        const float animProgress = static_cast<float>(
+            std::fmod(glfwGetTime() - animationStart, loopDuration) / loopDuration);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // Define camera and projection
         float zoomFactor = 35.0f - (35.0f - 10.0f) * animProgress;
         float fov = 60.0f - (60.0f - 45.0f) * animProgress;
-        glm::mat4 projection = glm::perspective(glm::radians(fov), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 200.0f);
+        glm::mat4 projection = glm::perspective(glm::radians(fov), aspect, 0.1f, 200.0f);
         glm::vec3 carPos = getBezierPoint(animProgress, roadControlPoints);
         glm::vec3 carTangent = glm::normalize(getBezierTangent(animProgress, roadControlPoints));
         glm::vec3 cameraPos = carPos - carTangent * zoomFactor + glm::vec3(0, 5.0f, 0);
@@ -420,8 +430,5 @@ glm::vec3 getBezierTangent(float t, const std::vector<glm::vec3>& controlPoints)
     float u=1.0f-t; float tt=t*t; float uu=u*u;
     glm::vec3 p = -3*uu*controlPoints[0]; p+=3*(uu-2*u*t)*controlPoints[1]; p+=3*(2*u*t-tt)*controlPoints[2]; p+=3*tt*controlPoints[3];
     return glm::normalize(p);
-}
-void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
-    glViewport(0, 0, width, height);
 }
 
