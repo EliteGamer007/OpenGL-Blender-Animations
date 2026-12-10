@@ -4,19 +4,13 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "flight.h"
+
 // ===================== CONSTANTS =====================
 #define PI 3.1415926535
 
-// Rocket animation state
-float rocket_x = 100.0f;
-float rocket_y = 370.0f;   // top of left planet
-float rocket_angle_deg = 70.0f;
-float t_param = 0.0f;
-const float animation_speed = 0.001f;
-
-// Camera (clipping) state
-float cam_left = 50, cam_right = 150;
-float cam_bottom = 250, cam_top = 450;
+FlightFrame flight = sampleFlight(0);
+int animationStart = 0;
 
 // ===================== COLORS =====================
 const float COLOR_BLACK[]   = {0.0f, 0.0f, 0.0f};
@@ -129,7 +123,7 @@ void display() {
     // set dynamic camera
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluOrtho2D(cam_left, cam_right, cam_bottom, cam_top);
+    gluOrtho2D(flight.cameraLeft, flight.cameraRight, flight.cameraBottom, flight.cameraTop);
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -137,48 +131,17 @@ void display() {
     drawStars();
     drawPlanets();
 
-    // Scale factor based on t_param (0.5 → 1 → 0.5)
-    float scale_factor = 1.0f - fabs(0.5f - t_param);
+    // Scale up in flight and back down for landing.
+    const float scale = 1.0f - std::fabs(0.5f - flight.progress);
 
-    drawRocket({(int)rocket_x, (int)rocket_y}, rocket_angle_deg, scale_factor);
+    drawRocket({static_cast<int>(flight.x), static_cast<int>(flight.y)}, flight.angleDegrees, scale);
 
     glutSwapBuffers();
 }
 
 // ===================== ANIMATION =====================
-void update(int value) {
-    Point start = {100, 370};
-    Point end   = {700, 400};
-    Point peak  = {400, 550};
-
-    if (t_param < 1.0f) {
-        t_param += animation_speed;
-        float t = t_param, u = 1.0f - t;
-
-        // Rocket follows the parabolic path
-        rocket_x = u*u*start.x + 2*u*t*peak.x + t*t*end.x;
-        rocket_y = u*u*start.y + 2*u*t*peak.y + t*t*end.y;
-
-        // --- PARABOLIC MANUAL ANGLE CONTROL ---
-        // 90° at start, 0° at mid-flight, 90° at landing
-        rocket_angle_deg = -360.0f * t_param * (1.0f - t_param);
-
-        // Camera zoom out during flight
-        cam_left   = 50 - 50*t;
-        cam_right  = 150 + 650*t;
-        cam_bottom = 250 - 250*t;
-        cam_top    = 450 + 150*t;
-    } else {
-        // After landing, zoom into planet 2
-        static float zoom_t = 0.0f;
-        if (zoom_t < 1.0f) zoom_t += 0.005f;
-
-        cam_left   = 600 - 50*(1-zoom_t);
-        cam_right  = 800 + 50*(1-zoom_t);
-        cam_bottom = 200 - 50*(1-zoom_t);
-        cam_top    = 400 + 50*(1-zoom_t);
-    }
-
+void update(int) {
+    flight = sampleFlight(glutGet(GLUT_ELAPSED_TIME) - animationStart);
     glutPostRedisplay();
     glutTimerFunc(16, update, 0); // ~60 FPS
 }
@@ -198,7 +161,8 @@ int main(int argc, char** argv) {
     glutCreateWindow("Space Scene - Animated");
     myInit();
     glutDisplayFunc(display);
-    glutTimerFunc(25, update, 0);
+    animationStart = glutGet(GLUT_ELAPSED_TIME);
+    glutTimerFunc(16, update, 0);
     glutMainLoop();
     return 0;
 }

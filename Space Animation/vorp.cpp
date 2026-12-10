@@ -5,19 +5,12 @@
 #include <ctime>
 #include <algorithm>
 
+#include "flight.h"
 
 #define PI 3.1415926535
 
-// Initial Rocket position
-float rocket_x = 100.0f;
-float rocket_y = 370.0f;
-float rocket_angle_deg = 0.0f;
-float t_param = 0.0f;
-const float animation_speed = 0.001f;
-
-// Clipping window initial state
-float cam_left = 50, cam_right = 150;
-float cam_bottom = 250, cam_top = 450;
+FlightFrame flight = sampleFlight(0);
+int animationStart = 0;
 
 // Colours
 const float COLOR_BLACK[]   = {0.0f, 0.0f, 0.0f};
@@ -61,7 +54,7 @@ bool liangBarskyClip(Point &p0, Point &p1, float xmin, float xmax, float ymin, f
 
 // Bresenham's line drawing algorithm
 void drawLine(Point p0, Point p1, const float color[3]) {
-    if (!liangBarskyClip(p0, p1, cam_left, cam_right, cam_bottom, cam_top))
+    if (!liangBarskyClip(p0, p1, flight.cameraLeft, flight.cameraRight, flight.cameraBottom, flight.cameraTop))
         return;
 
     glColor3fv(color);
@@ -192,36 +185,20 @@ void display(){
     glClear(GL_COLOR_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluOrtho2D(cam_left, cam_right, cam_bottom, cam_top);
+    gluOrtho2D(flight.cameraLeft, flight.cameraRight, flight.cameraBottom, flight.cameraTop);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
     drawStars();
     drawPlanets();
-    float scale_factor = 1.0f - fabs(0.5f - t_param);
-    drawRocket({(int)rocket_x, (int)rocket_y}, rocket_angle_deg, scale_factor);
+    const float scale = 1.0f - std::fabs(0.5f - flight.progress);
+    drawRocket({static_cast<int>(flight.x), static_cast<int>(flight.y)}, flight.angleDegrees, scale);
     glutSwapBuffers();
 }
 
 //Rocket position update
-void update(int value){
-    Point start = {100,370}, peak={400,550}, end={700,400};
-    if(t_param<1.0f){
-        t_param += animation_speed;
-        float t = t_param, u = 1-t;
-        rocket_x = u*u*start.x + 2*u*t*peak.x + t*t*end.x;
-        rocket_y = u*u*start.y + 2*u*t*peak.y + t*t*end.y;
-        rocket_angle_deg = -360.0f*t*(1-t);
-        cam_left = 50-50*t; cam_right = 150+650*t;
-        cam_bottom = 250-250*t; cam_top = 450+150*t;
-    } else {
-        static float zoom_t = 0.0f;
-        if(zoom_t<1.0f) zoom_t+=0.005f;
-        cam_left = 600-50*(1-zoom_t);
-        cam_right = 800+50*(1-zoom_t);
-        cam_bottom = 200-50*(1-zoom_t);
-        cam_top = 400+50*(1-zoom_t);
-    }
+void update(int) {
+    flight = sampleFlight(glutGet(GLUT_ELAPSED_TIME) - animationStart);
     glutPostRedisplay();
     glutTimerFunc(16, update, 0);
 }
@@ -237,7 +214,8 @@ int main(int argc, char** argv){
     glutCreateWindow("Interstellar 2.0");
     myInit();
     glutDisplayFunc(display);
-    glutTimerFunc(25, update,0);
+    animationStart = glutGet(GLUT_ELAPSED_TIME);
+    glutTimerFunc(16, update, 0);
     glutMainLoop();
     return 0;
 }
