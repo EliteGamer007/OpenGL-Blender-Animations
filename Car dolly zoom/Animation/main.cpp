@@ -1,8 +1,6 @@
 #include <iostream>
 #include <vector>
 #include <string>
-#include <fstream>
-#include <sstream>
 #include <cmath>
 #include <cstdlib>
 
@@ -23,7 +21,9 @@
 const unsigned int SCR_WIDTH = 1280;
 const unsigned int SCR_HEIGHT = 720;
 const int MAX_POINT_LIGHTS = 10;
-const char* CAR_MODEL_PATH = "bin\\Debug\\Porshe911CarreraGTS.obj";
+#ifndef DEFAULT_CAR_MODEL_PATH
+#define DEFAULT_CAR_MODEL_PATH "bin/Debug/Porshe911CarreraGTS.obj"
+#endif
 const float CAR_SCALE_FACTOR = 1.5f;
 
 // Multi-Light Phong Shader
@@ -122,7 +122,30 @@ glm::vec3 getBezierTangent(float t, const std::vector<glm::vec3>& controlPoints)
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 
 // Main Application
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 2) {
+        std::cerr << "Usage: " << argv[0] << " [car-model.obj]\n";
+        return EXIT_FAILURE;
+    }
+
+    const std::string modelPath = argc == 2 ? argv[1] : DEFAULT_CAR_MODEL_PATH;
+    const auto lastSeparator = modelPath.find_last_of("/\\");
+    const std::string modelDirectory = lastSeparator == std::string::npos
+        ? std::string()
+        : modelPath.substr(0, lastSeparator + 1);
+    tinyobj::attrib_t attrib;
+    std::vector<tinyobj::shape_t> shapes;
+    std::vector<tinyobj::material_t> materials;
+    std::string warning, error;
+    if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error,
+                          modelPath.c_str(), modelDirectory.c_str())) {
+        std::cerr << "Could not load car model \"" << modelPath << "\"\n" << warning << error;
+        return EXIT_FAILURE;
+    }
+    if (!warning.empty()) {
+        std::cerr << warning;
+    }
+
     // Initialize GLFW and GLEW
     if (!glfwInit()) { std::cerr << "Failed to initialize GLFW" << std::endl; return -1; }
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -211,12 +234,7 @@ int main() {
         }
     }
 
-    // Load the car model from the OBJ file
-    tinyobj::attrib_t attrib;
-    std::vector<tinyobj::shape_t> shapes;
-    std::vector<tinyobj::material_t> materials;
-    std::string warn, err;
-    if(!tinyobj::LoadObj(&attrib,&shapes,&materials,&warn,&err,CAR_MODEL_PATH)){throw std::runtime_error(warn+err);}
+    // Expand the OBJ mesh into vertices for the car buffer.
     std::vector<float> carVertices;
     for(const auto& shape:shapes){
         for(const auto& index:shape.mesh.indices){
