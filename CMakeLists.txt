@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.18)
+project(OpenGLBlenderAnimations LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(BUILD_CAR_DEMO "Build the GLFW car dolly zoom" ON)
+option(BUILD_SPACE_DEMOS "Build the two GLUT space animations" ON)
+
+if(BUILD_CAR_DEMO OR BUILD_SPACE_DEMOS)
+    find_package(OpenGL REQUIRED)
+endif()
+
+if(BUILD_CAR_DEMO)
+    find_package(glfw3 3.3 CONFIG REQUIRED)
+    find_package(GLEW REQUIRED)
+    find_package(glm CONFIG REQUIRED)
+    find_path(TINYOBJLOADER_INCLUDE_DIR NAMES tiny_obj_loader.h REQUIRED)
+
+    add_executable(car_dolly_zoom "Car dolly zoom/Animation/main.cpp")
+    target_include_directories(car_dolly_zoom SYSTEM PRIVATE "${TINYOBJLOADER_INCLUDE_DIR}")
+    target_link_libraries(car_dolly_zoom PRIVATE glfw GLEW::GLEW glm::glm OpenGL::GL)
+    set(car_model "${CMAKE_CURRENT_SOURCE_DIR}/Car dolly zoom/Animation/bin/Debug/Porshe911CarreraGTS.obj")
+    target_compile_definitions(car_dolly_zoom PRIVATE "DEFAULT_CAR_MODEL_PATH=\"${car_model}\"")
+endif()
+
+if(BUILD_SPACE_DEMOS)
+    find_package(GLUT REQUIRED)
+    if(NOT TARGET OpenGL::GLU)
+        message(FATAL_ERROR "GLU is required for the space animations.")
+    endif()
+
+    add_executable(space_glut "Space Animation/main.cpp")
+    add_executable(space_vorp "Space Animation/vorp.cpp")
+    foreach(demo IN ITEMS space_glut space_vorp)
+        target_link_libraries(${demo} PRIVATE GLUT::GLUT OpenGL::GLU OpenGL::GL)
+        if(WIN32)
+            target_compile_definitions(${demo} PRIVATE NOMINMAX)
+        endif()
+    endforeach()
+endif()
