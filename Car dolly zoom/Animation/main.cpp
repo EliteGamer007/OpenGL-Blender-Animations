@@ -1,3 +1,5 @@
+#include <array>
+#include <cstddef>
 #include <iostream>
 #include <vector>
 #include <string>
@@ -121,14 +123,7 @@ glm::vec3 getBezierPoint(float t, const std::vector<glm::vec3>& controlPoints);
 glm::vec3 getBezierTangent(float t, const std::vector<glm::vec3>& controlPoints);
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 
-// Main Application
-int main(int argc, char** argv) {
-    if (argc > 2) {
-        std::cerr << "Usage: " << argv[0] << " [car-model.obj]\n";
-        return EXIT_FAILURE;
-    }
-
-    const std::string modelPath = argc == 2 ? argv[1] : DEFAULT_CAR_MODEL_PATH;
+static std::vector<float> loadCarVertices(const std::string& modelPath) {
     const auto lastSeparator = modelPath.find_last_of("/\\");
     const std::string modelDirectory = lastSeparator == std::string::npos
         ? std::string()
@@ -138,12 +133,71 @@ int main(int argc, char** argv) {
     std::vector<tinyobj::material_t> materials;
     std::string warning, error;
     if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error,
-                          modelPath.c_str(), modelDirectory.c_str())) {
+                          modelPath.c_str(), modelDirectory.c_str(), true)) {
         std::cerr << "Could not load car model \"" << modelPath << "\"\n" << warning << error;
-        return EXIT_FAILURE;
+        return {};
     }
     if (!warning.empty()) {
         std::cerr << warning;
+    }
+
+    std::vector<float> vertices;
+    for (const auto& shape : shapes) {
+        const auto& indices = shape.mesh.indices;
+        for (std::size_t face = 0; face + 2 < indices.size(); face += 3) {
+            std::array<glm::vec3, 3> positions;
+            bool validTriangle = true;
+            for (std::size_t corner = 0; corner < positions.size(); ++corner) {
+                const int index = indices[face + corner].vertex_index;
+                if (index < 0 || static_cast<std::size_t>(index) >= attrib.vertices.size() / 3) {
+                    validTriangle = false;
+                    break;
+                }
+                const std::size_t offset = 3 * static_cast<std::size_t>(index);
+                positions[corner] = glm::vec3(attrib.vertices[offset],
+                                             attrib.vertices[offset + 1],
+                                             attrib.vertices[offset + 2]);
+            }
+            if (!validTriangle) {
+                continue;
+            }
+
+            const glm::vec3 cross = glm::cross(positions[1] - positions[0],
+                                               positions[2] - positions[0]);
+            const glm::vec3 faceNormal = glm::dot(cross, cross) > 0.0f
+                ? glm::normalize(cross)
+                : glm::vec3(0.0f, 1.0f, 0.0f);
+            for (std::size_t corner = 0; corner < positions.size(); ++corner) {
+                glm::vec3 normal = faceNormal;
+                const int index = indices[face + corner].normal_index;
+                if (index >= 0 && static_cast<std::size_t>(index) < attrib.normals.size() / 3) {
+                    const std::size_t offset = 3 * static_cast<std::size_t>(index);
+                    normal = glm::vec3(attrib.normals[offset],
+                                       attrib.normals[offset + 1],
+                                       attrib.normals[offset + 2]);
+                }
+                const auto& position = positions[corner];
+                vertices.insert(vertices.end(), {position.x, position.y, position.z,
+                                                  normal.x, normal.y, normal.z});
+            }
+        }
+    }
+    if (vertices.empty()) {
+        std::cerr << "Car model \"" << modelPath << "\" contains no usable triangles\n";
+    }
+    return vertices;
+}
+
+// Main Application
+int main(int argc, char** argv) {
+    if (argc > 2) {
+        std::cerr << "Usage: " << argv[0] << " [car-model.obj]\n";
+        return EXIT_FAILURE;
+    }
+
+    const auto carVertices = loadCarVertices(argc == 2 ? argv[1] : DEFAULT_CAR_MODEL_PATH);
+    if (carVertices.empty()) {
+        return EXIT_FAILURE;
     }
 
     // Initialize GLFW and GLEW
@@ -234,20 +288,10 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Expand the OBJ mesh into vertices for the car buffer.
-    std::vector<float> carVertices;
-    for(const auto& shape:shapes){
-        for(const auto& index:shape.mesh.indices){
-            if(3*index.vertex_index+2<attrib.vertices.size()&&index.vertex_index>=0&&3*index.normal_index+2<attrib.normals.size()&&index.normal_index>=0){
-                carVertices.push_back(attrib.vertices[3*index.vertex_index+0]);carVertices.push_back(attrib.vertices[3*index.vertex_index+1]);carVertices.push_back(attrib.vertices[3*index.vertex_index+2]);
-                carVertices.push_back(attrib.normals[3*index.normal_index+0]);carVertices.push_back(attrib.normals[3*index.normal_index+1]);carVertices.push_back(attrib.normals[3*index.normal_index+2]);
-            }
-        }
-    }
     GLuint carVAO, carVBO;
     glGenVertexArrays(1,&carVAO); glGenBuffers(1,&carVBO);
     glBindVertexArray(carVAO); glBindBuffer(GL_ARRAY_BUFFER,carVBO);
-    glBufferData(GL_ARRAY_BUFFER,carVertices.size()*sizeof(float),&carVertices[0],GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER,carVertices.size()*sizeof(float),carVertices.data(),GL_STATIC_DRAW);
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0); glEnableVertexAttribArray(0);
     glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float))); glEnableVertexAttribArray(1);
 
